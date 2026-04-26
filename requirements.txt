@@ -1,0 +1,57 @@
+# ─────────────────────────────────────────────────────────────
+# RAG System Dependencies
+# Pin major versions for reproducibility.
+# Run: pip install -r requirements.txt
+# ─────────────────────────────────────────────────────────────
+
+# ── LangChain core ───────────────────────────────────────────
+langchain>=0.3.0,<0.4.0
+langchain-core>=0.3.0,<0.4.0
+langchain-community>=0.3.0,<0.4.0
+langchain-text-splitters>=0.3.0,<0.4.0
+
+# ── LLM providers (choose one or both) ───────────────────────
+langchain-openai>=0.2.0,<0.3.0
+langchain-anthropic>=0.2.0,<0.3.0
+
+# ── Embeddings (HuggingFace alternative to OpenAI) ───────────
+langchain-huggingface>=0.1.0
+
+# ── Vector store ─────────────────────────────────────────────
+langchain-chroma>=0.1.4
+chromadb>=0.5.0,<0.6.0
+
+# ── Document loading ─────────────────────────────────────────
+pdfplumber>=0.11.0          # PDF extraction (preferred)
+PyPDF2>=3.0.0               # PDF fallback
+beautifulsoup4>=4.12.0      # Web page parsing
+requests>=2.32.0
+lxml>=5.0.0                 # BS4 parser backend
+
+# ── Chunking / tokenisation ───────────────────────────────────
+tiktoken>=0.7.0             # OpenAI tokeniser for token-accurate chunking
+
+# ── BM25 keyword retrieval ────────────────────────────────────
+rank-bm25>=0.2.2
+nltk>=3.8.0                 # Optional: stop words for BM25
+
+# ── Reranking ─────────────────────────────────────────────────
+sentence-transformers>=3.0.0  # Cross-encoder reranker
+# cohere>=5.0.0              # Uncomment for Cohere Rerank API
+
+# ── Evaluation ───────────────────────────────────────────────
+ragas>=0.2.0
+datasets>=2.20.0            # HuggingFace datasets (RAGAS input format)
+
+# ── Utilities ─────────────────────────────────────────────────
+pyyaml>=6.0.1               # Config loading
+python-dotenv>=1.0.0        # .env API key loading
+
+# ── Testing ───────────────────────────────────────────────────
+pytest>=8.0.0
+pytest-asyncio>=0.23.0
+
+# ── Dev tools (optional) ─────────────────────────────────────
+# ipykernel>=6.0.0          # Jupyter notebook support
+# black>=24.0.0             # Code formatter
+# ruff>=0.5.0               # Linter

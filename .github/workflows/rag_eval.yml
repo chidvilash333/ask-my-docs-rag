@@ -1,0 +1,223 @@
+# .github/workflows/rag_eval.yml
+# ─────────────────────────────────────────────────────────────
+# CI pipeline: runs the RAG evaluation suite on every push to
+# main and on PRs. Fails the build if RAGAS faithfulness or
+# answer_relevancy drops below the configured thresholds.
+# ─────────────────────────────────────────────────────────────
+
+name: RAG Evaluation Gate
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "config/config.yaml"
+      - "evaluation/golden_dataset.json"
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "config/config.yaml"
+      - "evaluation/golden_dataset.json"
+  # Allow manual trigger from GitHub UI
+  workflow_dispatch:
+    inputs:
+      pipeline:
+        description: "Pipeline phase to evaluate"
+        required: false
+        default: "phase2"
+        type: choice
+        options: [phase1, phase2]
+
+env:
+  PYTHON_VERSION: "3.11"
+  PIPELINE: ${{ github.event.inputs.pipeline || 'phase2' }}
+
+jobs:
+  # ─────────────────────────────────────────────
+  # Job 1: Unit tests (fast, no API calls)
+  # ─────────────────────────────────────────────
+  unit-tests:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run unit tests
+        run: pytest tests/ -v --tb=short -m "not integration"
+
+  # ─────────────────────────────────────────────
+  # Job 2: RAG evaluation (requires API keys)
+  # ─────────────────────────────────────────────
+  rag-evaluation:
+    name: RAG Evaluation Gate
+    runs-on: ubuntu-latest
+    needs: unit-tests          # Only run if unit tests pass
+
+    # Don't block PRs from forks (they won't have secrets)
+    if: |
+      github.event_name == 'push' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore ChromaDB cache
+        uses: actions/cache@v4
+        with:
+          path: ./chroma_db
+          key: chromadb-${{ hashFiles('evaluation/golden_dataset.json') }}
+          restore-keys: chromadb-
+
+      - name: Ingest documents (if cache miss)
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          python - <<'EOF'
+          import os, sys
+          sys.path.insert(0, ".")
+          from src.utils.config import load_config
+          from src.pipeline.phase2_pipeline import Phase2Pipeline
+
+          cfg = load_config("config/config.yaml")
+          pipeline = Phase2Pipeline(cfg)
+
+          # Only ingest if store is empty
+          if pipeline.collection_size() == 0:
+              print("ChromaDB empty — ingesting documents...")
+              n = pipeline.ingest(["docs/"])
+              print(f"Indexed {n} chunks")
+          else:
+              print(f"ChromaDB warm ({pipeline.collection_size()} chunks) — skipping ingest")
+          EOF
+
+      - name: Run RAGAS evaluation
+        id: eval
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          CI: "true"            # Triggers sys.exit(1) on threshold failure
+        run: |
+          python -m src.evaluation.evaluator \
+            --config config/config.yaml \
+            --pipeline ${{ env.PIPELINE }}
+
+      - name: Upload evaluation results
+        if: always()           # Upload even if evaluation fails
+        uses: actions/upload-artifact@v4
+        with:
+          name: rag-eval-results-${{ github.run_id }}
+          path: evaluation/results/
+          retention-days: 30
+
+      - name: Post evaluation summary to PR
+        if: github.event_name == 'pull_request' && always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const resultsDir = 'evaluation/results';
+
+            // Find most recent results file
+            const files = fs.readdirSync(resultsDir)
+              .filter(f => f.endsWith('.json'))
+              .sort()
+              .reverse();
+
+            if (!files.length) {
+              console.log('No results file found');
+              return;
+            }
+
+            const results = JSON.parse(
+              fs.readFileSync(`${resultsDir}/${files[0]}`, 'utf8')
+            );
+            const scores = results.scores;
+
+            const rows = Object.entries(scores)
+              .map(([k, v]) => `| ${k} | ${v.toFixed(4)} |`)
+              .join('\n');
+
+            const body = `## 📊 RAG Evaluation Results\n\n` +
+              `**Config version:** ${results.config_version}\n\n` +
+              `| Metric | Score |\n|--------|-------|\n${rows}\n\n` +
+              `> Run ID: \`${{ github.run_id }}\``;
+
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body
+            });
+
+  # ─────────────────────────────────────────────
+  # Job 3: Regression check (compare vs main)
+  # ─────────────────────────────────────────────
+  regression-check:
+    name: Score Regression Check
+    runs-on: ubuntu-latest
+    needs: rag-evaluation
+    if: github.event_name == 'pull_request'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download current results
+        uses: actions/download-artifact@v4
+        with:
+          name: rag-eval-results-${{ github.run_id }}
+          path: ./current_results
+
+      - name: Check score regression
+        run: |
+          python - <<'EOF'
+          import json, os, glob, sys
+
+          files = glob.glob("current_results/*.json")
+          if not files:
+              print("No results found — skipping regression check")
+              sys.exit(0)
+
+          latest = sorted(files)[-1]
+          with open(latest) as f:
+              results = json.load(f)
+
+          scores = results["scores"]
+          print("Current scores:")
+          for k, v in scores.items():
+              print(f"  {k}: {v:.4f}")
+
+          # Hard floor — independent of config thresholds
+          REGRESSION_FLOORS = {
+              "faithfulness": 0.60,
+              "answer_relevancy": 0.55,
+          }
+
+          failed = False
+          for metric, floor in REGRESSION_FLOORS.items():
+              if metric in scores and scores[metric] < floor:
+                  print(f"REGRESSION: {metric} = {scores[metric]:.4f} < floor {floor:.4f}")
+                  failed = True
+
+          sys.exit(1 if failed else 0)
+          EOF

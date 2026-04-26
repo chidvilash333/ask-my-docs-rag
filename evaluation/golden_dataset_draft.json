@@ -1,0 +1,41 @@
+[
+  {
+    "question": "What is the title of this document?",
+    "answer": "Company FAQ",
+    "difficulty": "easy",
+    "source": "docs/sample.md",
+    "chunk_id": "be0c7e9d77eb",
+    "ground_truth_contexts": [
+      "# Company FAQ"
+    ],
+    "id": "q001",
+    "verified": false,
+    "notes": "NEEDS HUMAN REVIEW"
+  },
+  {
+    "question": "What type of information can users expect to find in this document?",
+    "answer": "answers to frequently asked questions",
+    "difficulty": "medium",
+    "source": "docs/sample.md",
+    "chunk_id": "be0c7e9d77eb",
+    "ground_truth_contexts": [
+      "# Company FAQ"
+    ],
+    "id": "q002",
+    "verified": false,
+    "notes": "NEEDS HUMAN REVIEW"
+  },
+  {
+    "question": "What is the purpose of the section titled '# Company FAQ'?",
+    "answer": "to provide information to users",
+    "difficulty": "hard",
+    "source": "docs/sample.md",
+    "chunk_id": "be0c7e9d77eb",
+    "ground_truth_contexts": [
+      "# Company FAQ"
+    ],
+    "id": "q003",
+    "verified": false,
+    "notes": "NEEDS HUMAN REVIEW"
+  }
+]

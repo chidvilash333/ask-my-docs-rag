@@ -1,0 +1,27 @@
+[
+  {
+    "id": "q001",
+    "question": "What is the refund policy?",
+    "ground_truth": "Full refunds are offered within 30 days of purchase. Contact support@company.com."
+  },
+  {
+    "id": "q002",
+    "question": "How long does standard shipping take?",
+    "ground_truth": "Standard shipping takes 5-7 business days."
+  },
+  {
+    "id": "q003",
+    "question": "What are the support hours?",
+    "ground_truth": "The team is available Monday to Friday, 9am to 6pm EST."
+  },
+  {
+    "id": "q004",
+    "question": "How long does express shipping take?",
+    "ground_truth": "Express shipping takes 2 days."
+  },
+  {
+    "id": "q005",
+    "question": "How do I contact support for a refund?",
+    "ground_truth": "Contact support@company.com for refund assistance."
+  }
+]
