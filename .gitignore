@@ -1,0 +1,24 @@
+# Secrets
+.env
+*.env
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# ChromaDB local data
+chroma_db/
+
+# macOS
+.DS_Store
+__MACOSX/
+
+# Evaluation results (auto-generated)
+evaluation/results/
+
+# IDE
+.vscode/
+.idea/
